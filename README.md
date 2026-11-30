@@ -1,10 +1,10 @@
-![alt text](https://github.com/sriram-lab/CFRpy/blob/master/CFRpy_logo.png?raw=true)
+![alt text](https://github.com/sriram-lab/CFRpy/blob/main/CFRpy_logo.png?raw=true)
 
 # CFRpy
 The Python implementation of CFR (Constrain Flux Regulation).
 
-[![license badge](https://img.shields.io/badge/License-GNU%20GPL-blue)](https://github.com/sriram-lab/CFRpy/blob/master/LICENSE)
-[![DOI badge](https://badgen.net/badge/DOI/10.1093%2Fpnasnexus%2Fpgac132/blue)](https://doi.org/10.1016/j.xpro.2026.104373)
+[![license badge](https://img.shields.io/badge/License-GNU%20GPL-blue)](https://github.com/sriram-lab/CFRpy/blob/main/LICENSE)
+[![DOI badge](https://badgen.net/badge/DOI/10.1016%2Fj.xpro.2026.104373%2F/blue)](https://doi.org/10.1016/j.xpro.2026.104373)
 
 # Summary
 This GitHub repository contains all code files to run constrain flux regulation (CFR) methods in Python. See the SCOOTI publication for additional details:  
