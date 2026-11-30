@@ -26,6 +26,7 @@ CFRpy
 │   CFRpy_logo.png              
 │   LICENSE
 │   README.md
+|   batch_input_preprocess.py   [Python script to batch process given a data directory]
 │   cfr_comparison.mlx          [MATLAB livescript to generate sample outputs]
 │   cfr_suite.py                [Python script of CFR methods]
 │   cfr_test_run.ipynb          [Jupyter notebook to test CFR methods]
