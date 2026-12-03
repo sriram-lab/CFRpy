@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: >-
+  If you use CFRpy, please cite the original STAR Protocols article listed in
+  preferred-citation. CFRpy was initiated by Carolina Chung in the Sriram Lab
+  (Chandrasekaran Research Group); this rebuild continues that project.
+type: software
+title: "CFRpy: Python implementation of Constrain Flux Regulation"
+version: "0.2.0.dev1"
+license: GPL-3.0
+repository-code: "https://github.com/sriram-lab/CFRpy"
+url: "https://github.com/sriram-lab/CFRpy"
+authors:
+  - family-names: Chung
+    given-names: Carolina
+  - family-names: Lin
+    given-names: Da-Wei
+  - name: "Chandrasekaran Research Group (Sriram Lab)"
+preferred-citation:
+  type: article
+  title: "Protocol for single-cell optimization objective and trade-off inference"
+  authors:
+    - family-names: Lin
+      given-names: Da-Wei
+    - family-names: Teixeira
+      given-names: Cara
+    - family-names: Chung
+      given-names: Carolina
+    - family-names: Roy
+      given-names: Sayan Saha
+    - family-names: Ghosh
+      given-names: Amit
+    - family-names: Chandrasekaran
+      given-names: Sriram
+  journal: "STAR Protocols"
+  year: 2026
+  volume: "7"
+  issue: "1"
+  start: "104373"
+  doi: "10.1016/j.xpro.2026.104373"
+  url: "https://doi.org/10.1016/j.xpro.2026.104373"

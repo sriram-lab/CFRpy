@@ -1,0 +1,19 @@
+#!/bin/bash
+#SBATCH --job-name=cfrpy-accuracy-prepare
+#SBATCH --account=csriram0
+#SBATCH --partition=standard
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH --time=00:05:00
+#SBATCH --output=outputs/slurm/cfrpy-accuracy-prepare-%j.out
+#SBATCH --error=outputs/slurm/cfrpy-accuracy-prepare-%j.err
+set -euo pipefail
+cd /home/daweilin/CFRpy
+CFRPY_ENV=/nfs/turbo/umms-csriram/daweilin/.conda/envs/autocbm
+export LD_LIBRARY_PATH="$CFRPY_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONNOUSERSITE=1
+export OPENBLAS_NUM_THREADS=1
+conda run --no-capture-output -n autocbm python scripts/benchmark_melanoma.py prepare \
+  --run-dir outputs/melanoma_accuracy_20261203 --shards 8 \
+  --frozen-inputs outputs/melanoma_full_20261202 \
+  --accuracy-reference outputs/melanoma_flux_investigation_20261202

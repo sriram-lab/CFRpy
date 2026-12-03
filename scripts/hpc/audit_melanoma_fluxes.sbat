@@ -1,0 +1,80 @@
+#!/bin/bash
+#SBATCH --job-name=cfrpy-flux-audit
+#SBATCH --account=csriram0
+#SBATCH --partition=standard
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH --time=00:05:00
+#SBATCH --output=outputs/slurm/melanoma-flux-audit-%j.out
+#SBATCH --error=outputs/slurm/melanoma-flux-audit-%j.err
+set -euo pipefail
+cd /home/daweilin/CFRpy
+CFRPY_ENV=/nfs/turbo/umms-csriram/daweilin/.conda/envs/autocbm
+export LD_LIBRARY_PATH="$CFRPY_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONNOUSERSITE=1
+export OPENBLAS_NUM_THREADS=1
+conda run --no-capture-output -n autocbm python - <<'PY'
+from pathlib import Path
+import json
+import numpy as np
+import pandas as pd
+import cobra
+
+run = Path('outputs/melanoma_full_20261202')
+paired = pd.read_csv(run/'reports/paired.csv')
+cobra.Configuration().solver = 'glpk'
+model = cobra.io.load_matlab_model(str(run/'inputs/recon1_fixed.mat'))
+thresholds = [1e-6, 1e-4, 1e-3, 1e-2, .1, 1.]
+stats = {t:dict(samples=0, reaction_sample_pairs=0, maximum_flux_difference=0.) for t in thresholds}
+exchange_rows = []
+for _, row in paired.iterrows():
+    i = int(row.condition_index)
+    with np.load(run/'cases'/f'{i:03d}_upstream.flux.npz', allow_pickle=False) as a, np.load(run/'cases'/f'{i:03d}_rebuild.flux.npz', allow_pickle=False) as b:
+        x, y, ids, mask = a['flux'], b['flux'], a['reaction_ids'], a['exchange']
+        assert np.array_equal(ids, b['reaction_ids'])
+        delta = np.abs(x-y)
+        for t in thresholds:
+            flipped = (x*y < 0) & (np.abs(x) > t) & (np.abs(y) > t)
+            stats[t]['samples'] += int(flipped.any())
+            stats[t]['reaction_sample_pairs'] += int(flipped.sum())
+            stats[t]['maximum_flux_difference'] = max(stats[t]['maximum_flux_difference'], float(delta[flipped].max()) if flipped.any() else 0.)
+        for j in np.flatnonzero(mask & (delta > 1e-6)):
+            rxn = model.reactions.get_by_id(str(ids[j]))
+            exchange_rows.append(dict(condition=row['condition'], reaction_id=rxn.id, reaction_name=rxn.name,
+                original_flux=float(x[j]), rebuilt_flux=float(y[j]), absolute_difference=float(delta[j]),
+                sample_exchange_relative_l1=float(row.exchange_relative_l1)))
+flips = pd.DataFrame([dict(minimum_magnitude=t, **stats[t]) for t in thresholds])
+flips.to_csv(run/'reports/sign_flip_thresholds.csv', index=False)
+exchanges = pd.DataFrame(exchange_rows).sort_values('absolute_difference', ascending=False)
+exchanges.to_csv(run/'reports/exchange_differences.csv', index=False)
+worst = paired.loc[paired.exchange_relative_l1.idxmax()]
+summary = dict(maximum_original_objective_difference=float(paired.objective_abs_difference.max()),
+    median_activity_jaccard=float(paired.activity_jaccard.median()),
+    median_sign_flip_count=float(paired.sign_flip_count.median()), maximum_sign_flip_count=int(paired.sign_flip_count.max()),
+    samples_exchange_relative_l1_above_1percent=int((paired.exchange_relative_l1 > .01).sum()),
+    samples_exchange_relative_l1_above_5percent=int((paired.exchange_relative_l1 > .05).sum()),
+    worst_exchange_condition=str(worst['condition']), worst_exchange_relative_l1=float(worst.exchange_relative_l1),
+    sign_flip_thresholds=flips.to_dict(orient='records'))
+(run/'reports/flux_audit.json').write_text(json.dumps(summary, indent=2)+'\n')
+lines = ['', '## Reaction-level outlier audit', '',
+    f"Maximum original model-objective difference: {summary['maximum_original_objective_difference']:.4g}. "
+    f"Median activity-support Jaccard: {summary['median_activity_jaccard']:.5f}.", '',
+    f"Exchange-flux relative L1 differences exceed 1% in {summary['samples_exchange_relative_l1_above_1percent']}/153 samples "
+    f"and 5% in {summary['samples_exchange_relative_l1_above_5percent']}/153. "
+    f"The largest is {summary['worst_exchange_relative_l1']:.2%} in {summary['worst_exchange_condition']}.", '',
+    'A sign reversal is counted only when both outputs exceed the stated absolute magnitude. Flux units follow the model.', '',
+    '| Minimum magnitude in both outputs | Samples with a reversal | Reaction/sample reversals |', '|---|---:|---:|']
+for _, row in flips.iterrows():
+    lines.append(f"| {row.minimum_magnitude:g} | {int(row.samples)} | {int(row.reaction_sample_pairs)} |")
+lines += ['', 'Largest exchange-flux absolute differences:', '',
+    '| Sample | Reaction | Original | Rebuilt | Absolute difference |', '|---|---|---:|---:|---:|']
+for _, row in exchanges.head(10).iterrows():
+    lines.append(f"| {row['condition']} | {row.reaction_id} | {row.original_flux:.6g} | {row.rebuilt_flux:.6g} | {row.absolute_difference:.6g} |")
+lines += ['', 'The score/feasibility agreement supports comparable optimization quality at the stated tolerances. '
+    'Reaction-level and exchange differences remain relevant for downstream analyses; exact flux equality is not established. '
+    'Multiple near-optimal solutions and solver tolerances can contribute, and this benchmark does not isolate their separate effects.', '',
+    'Additional artifacts: sign_flip_thresholds.csv, exchange_differences.csv, flux_audit.json.']
+with (run/'reports/report.md').open('a') as out:
+    out.write('\n'.join(lines)+'\n')
+print(json.dumps(summary, indent=2))
+PY

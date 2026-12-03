@@ -1,0 +1,22 @@
+#!/bin/bash
+#SBATCH --job-name=cfrpy-melanoma-batch
+#SBATCH --account=csriram0
+#SBATCH --partition=standard
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=8G
+#SBATCH --time=00:30:00
+#SBATCH --licenses=gurobi@slurmdb:1
+#SBATCH --output=outputs/slurm/melanoma-batch-%j.out
+#SBATCH --error=outputs/slurm/melanoma-batch-%j.err
+set -euo pipefail
+cd /home/daweilin/CFRpy
+module load gurobi/12.0.1
+CFRPY_ENV=/nfs/turbo/umms-csriram/daweilin/.conda/envs/autocbm
+export LD_LIBRARY_PATH="$CFRPY_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="$PWD/src"
+export AUTOCBM_REQUIRE_GUROBI=1
+export OMP_NUM_THREADS=2
+export OPENBLAS_NUM_THREADS=2
+RUN_DIR="${CFRPY_BENCHMARK_RUN:-/home/daweilin/CFRpy/outputs/melanoma_full_20261202}"
+conda run --no-capture-output -n autocbm python "$RUN_DIR/source/benchmark_melanoma_batch.py" run-both --run-dir "$RUN_DIR"

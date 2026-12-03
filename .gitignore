@@ -14,3 +14,8 @@ qdk-learning*
 # HGNC downloads (fetched by hgnc.py; access history in data/hgnc/hgnc_access_log.csv)
 data/hgnc/hgnc_complete_set.txt
 data/hgnc/withdrawn.txt
+outputs/
+build/
+dist/
+*.egg-info/
+.pytest_cache/

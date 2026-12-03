@@ -1,0 +1,88 @@
+#!/bin/bash
+#SBATCH --job-name=cfrpy-diag-report
+#SBATCH --account=csriram0
+#SBATCH --partition=standard
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=3G
+#SBATCH --time=00:05:00
+#SBATCH --output=outputs/slurm/cfrpy-diag-report-%j.out
+#SBATCH --error=outputs/slurm/cfrpy-diag-report-%j.err
+set -euo pipefail
+cd /home/daweilin/CFRpy
+CFRPY_ENV=/nfs/turbo/umms-csriram/daweilin/.conda/envs/autocbm
+export LD_LIBRARY_PATH="$CFRPY_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONNOUSERSITE=1
+export OPENBLAS_NUM_THREADS=1
+conda run --no-capture-output -n autocbm python - <<'PY'
+from pathlib import Path
+import hashlib
+import json
+import shutil
+import subprocess
+import pandas as pd
+
+out = Path('outputs/melanoma_flux_investigation_20261202')
+payload = json.loads((out/'cohort_progress.json').read_text())
+summary = json.loads((out/'cohort_summary.json').read_text())
+diagnostics = json.loads((out/'diagnostics.json').read_text())
+alternate = json.loads((out/'alternate_optimum_witness.json').read_text())
+assert diagnostics['completed']
+assert len(payload['results']) == 306 and len(payload['comparisons']) == 153
+assert len(payload['cross_lifts']) == 612
+assert all(r['solution_count'] > 0 for r in payload['results'])
+assert all(r['maximum_difference_from_stored'] == 0 for r in diagnostics['runs'] if r['variant'] == 'baseline')
+status_by_sample = {}
+for r in payload['results']:
+    status_by_sample.setdefault(r['condition'], []).append(r['status'])
+certified = [r for r in payload['comparisons'] if status_by_sample[r['condition']] == [2, 2]]
+limited = [r for r in payload['results'] if r['status'] != 2]
+replay = [r for r in diagnostics['runs'] if r['variant'] == 'baseline']
+summary.update(certified_pair_count=len(certified),
+    maximum_certified_pair_score_difference=max(r['native_score_difference'] for r in certified),
+    maximum_certified_pair_exchange_relative_l1=max(r['exchange_relative_l1'] for r in certified),
+    time_limit_runs=[dict(condition=r['condition'], implementation=r['implementation'], status=r['status'],
+        objective=r['objective'], bound=r['bound'], normalized_absolute_gap=abs(r['bound']-r['objective']),
+        seconds=r['runtime']) for r in limited],
+    maximum_cohort_native_absolute_gap=max(abs(r['bound']-r['objective']) for r in payload['results']),
+    all_six_baseline_vectors_reproduced_exactly=True,
+    optimal_variability_solves=sum(r['status']==2 for r in diagnostics['variability']+alternate['variability']),
+    total_variability_solves=len(diagnostics['variability']+alternate['variability']),
+    interpolation_max_constraint_violation=max(r['constraint_violation'] for r in alternate['witness']['interpolation']),
+    interpolation_max_integer_violation=max(r['integer_violation'] for r in alternate['witness']['interpolation']))
+(out/'cohort_summary.json').write_text(json.dumps(summary, indent=2)+'\n')
+pd.DataFrame(summary['time_limit_runs']).to_csv(out/'time_limit_runs.csv', index=False)
+status_rows = [dict(condition=r['condition'], implementation=r['implementation'], status=r['status'],
+    objective=r.get('objective'), bound=r.get('bound'), runtime=r['runtime'],
+    constraint_violation=r.get('constraint_violation'), integrality_violation=r.get('integrality_violation'))
+    for r in payload['results']]
+pd.DataFrame(status_rows).to_csv(out/'cohort_solver_status.csv', index=False)
+lines = ['', '### Certification limits in the cohort rerun', '',
+    f"The cohort plot and comparison table include all 153 pairs of returned incumbents. {len(certified)} pairs "
+    f"have optimal status in both formulations; {len(limited)} individual runs did not certify the requested gap within the limit. "
+    'These runs are retained, not silently dropped or relabeled as optimal.', '',
+    f"For pairs certified in both formulations, maximum score difference is {summary['maximum_certified_pair_score_difference']:.6g} "
+    f"and maximum exchange relative L1 is {summary['maximum_certified_pair_exchange_relative_l1']:.6g}.", '',
+    '| Sample | Formulation | Status code | Seconds | Remaining absolute bound gap (original units) |',
+    '|---|---|---:|---:|---:|']
+for r in summary['time_limit_runs']:
+    lines.append(f"| {r['condition']} | {r['implementation']} | {r['status']} | {r['seconds']:.2f} | {r['normalized_absolute_gap']:.6g} |")
+lines += ['', 'Gurobi status 9 means TIME_LIMIT. Aggressive numerical settings have convergence costs. '
+    'The outlier causal conclusion rests on completed optimal controlled solves and cross-feasibility tests; '
+    'it does not depend on treating time-limited cohort incumbents as certified optima.', '',
+    f"All six baseline replay vectors matched the frozen benchmark exactly. "
+    f"{summary['optimal_variability_solves']}/{summary['total_variability_solves']} variability solves returned optimal. "
+    f"The interpolation witness has maximum linear-constraint violation {summary['interpolation_max_constraint_violation']:.6g} "
+    f"and maximum integrality violation {summary['interpolation_max_integer_violation']:.6g}.", '']
+report = (out/'report.md').read_text()
+anchor = 'These reruns diagnose numerical behavior; they are not a fresh-process runtime/memory benchmark.'
+assert anchor in report and '### Certification limits in the cohort rerun' not in report
+report = report.replace(anchor, anchor+'\n'+'\n'.join(lines))
+(out/'report.md').write_text(report)
+source = Path('scripts/hpc/finalize_melanoma_flux_diagnosis.sbat')
+shutil.copy2(source, out/'source'/source.name)
+(out/'finalization_source.sha256').write_text(hashlib.sha256(source.read_bytes()).hexdigest()+'  '+source.name+'\n')
+accounting = subprocess.check_output(['sacct','-j','159433,159508','--format=JobID,State,Elapsed,MaxRSS,ExitCode'], text=True)
+(out/'slurm_accounting.txt').write_text(accounting)
+print(json.dumps(summary, indent=2))
+print(json.dumps(alternate, indent=2))
+PY

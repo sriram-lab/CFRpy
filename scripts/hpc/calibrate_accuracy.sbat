@@ -1,0 +1,20 @@
+#!/bin/bash
+#SBATCH --job-name=cfrpy-accuracy-pilot
+#SBATCH --account=csriram0
+#SBATCH --partition=standard
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=6G
+#SBATCH --time=00:10:00
+#SBATCH --licenses=gurobi@slurmdb:1
+#SBATCH --output=outputs/slurm/cfrpy-accuracy-pilot-%j.out
+#SBATCH --error=outputs/slurm/cfrpy-accuracy-pilot-%j.err
+set -euo pipefail
+cd /home/daweilin/CFRpy
+module load gurobi/12.0.1
+CFRPY_ENV=/nfs/turbo/umms-csriram/daweilin/.conda/envs/autocbm
+export LD_LIBRARY_PATH="$CFRPY_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONNOUSERSITE=1
+export AUTOCBM_REQUIRE_GUROBI=1
+export OPENBLAS_NUM_THREADS=2
+export OMP_NUM_THREADS=2
+conda run --no-capture-output -n autocbm python scripts/calibrate_accuracy.py

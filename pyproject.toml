@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "CFRpy"
+version = "0.2.0.dev1"
+description = "Constrained flux regulation with explicit solver diagnostics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "GPL-3.0"}
+authors = [
+    {name = "Carolina Chung"},
+    {name = "Da-Wei Lin"},
+    {name = "Chandrasekaran Research Group (Sriram Lab)"},
+]
+dependencies = ["cobra>=0.29,<0.31", "numpy>=1.24", "pandas>=2", "scipy>=1.10", "optlang>=1.8"]
+
+[project.urls]
+Repository = "https://github.com/sriram-lab/CFRpy"
+Issues = "https://github.com/sriram-lab/CFRpy/issues"
+Citation = "https://doi.org/10.1016/j.xpro.2026.104373"
+Laboratory = "https://systemsbiologylab.org/"
+
+[project.optional-dependencies]
+gurobi = ["gurobipy>=12,<14"]
+examples = ["openpyxl>=3.1", "jupyterlab>=4"]
+test = ["pytest>=8"]
+
+[project.scripts]
+cfrpy = "cfrpy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
